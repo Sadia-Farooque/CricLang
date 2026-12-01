@@ -55,12 +55,12 @@ Use the **Sample** list to load a valid program or one with lexical, syntax or s
 | 4 | Table-driven LL(1) parser with explicit stack, parse tree, AST | `criclang/parser.py` | Sadia Fatima | ✅ Done |
 | 5 | Error recovery: phrase-level insertion and panic mode with synchronising tokens | `criclang/parser.py` | Sadia Fatima | ✅ Done |
 | 6 | Semantic analysis: symbol table, 12 cricket rules, type checking + simple GUI | `criclang/semantic.py`, `simple_gui.py` | Sadia Fatima | ✅ Done |
-| 7 | Three-address code generation | `criclang/tac.py` | Abdul Qudoos | ⏳ In progress |
-| 8 | TAC execution, scorecard and program output | `criclang/tac.py` | Abdul Qudoos | ⏳ In progress |
-| 9 | Compiler pipeline connecting all phases | `criclang/compiler.py` | Abdul Qudoos | ⏳ In progress |
-| 10 | Command-line runner | `main.py` | Abdul Qudoos | ⏳ In progress |
+| 7 | Three-address code generation | `criclang/tac.py` | Abdul Qudoos | ✅ Done |
+| 8 | TAC execution, scorecard and program output | `criclang/tac.py` | Abdul Qudoos | ✅ Done |
+| 9 | Compiler pipeline connecting all phases | `criclang/compiler.py` | Abdul Qudoos | ✅ Done |
+| 10 | Command-line runner | `main.py` | Abdul Qudoos | ✅ Done |
 | 11 | Advanced graphical interface | `main.py`, `ui/` | Abdul Qudoos | ⏳ In progress |
-| 12 | Test cases (normal, boundary, invalid) | `examples/` | Abdul Qudoos | ⏳ In progress |
+| 12 | Test cases (normal, boundary, invalid) | `examples/` | Abdul Qudoos | ✅ Done |
 
 ## Language summary
 

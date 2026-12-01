@@ -17,8 +17,12 @@ Recovery (Section 4 of the report):
   * Special diagnostics: ball outside an over, chained comparison,
     else without if, missing braces around an if/while body.
 """
-from .grammar import (TABLE, FIRST, FOLLOW, NULLABLE, PROD, EPS, END,
-                      is_terminal)
+try:
+    from .grammar import (TABLE, FIRST, FOLLOW, NULLABLE, PROD, EPS, END,
+                          is_terminal)
+except ImportError:
+    from grammar import (TABLE, FIRST, FOLLOW, NULLABLE, PROD, EPS, END,
+                         is_terminal)
 
 INSERTABLE = {";", ")", "}", "{", ",", "by"}
 STARTERS = {"let", "print", "if", "while", "team", "innings", "over", "match", "else"}
@@ -286,7 +290,10 @@ class Parser:
         if self.can_insert():
             for n, (h, body) in PROD.items():
                 if h == X and body and body[0] in INSERTABLE:
-                    from .grammar import first_of_seq
+                    try:
+                        from .grammar import first_of_seq
+                    except ImportError:
+                        from grammar import first_of_seq
                     if a.type in first_of_seq(body[1:], FIRST):
                         self.mark_insert()
                         self.err(a, f"Expected '{body[0]}' before {tok_desc(a)}",
