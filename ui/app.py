@@ -30,7 +30,7 @@ class CricLangApp:
         self._configure_window()
         self._configure_styles()
         self._build_ui()
-        self.load_sample("case_study.cric")
+        self.load_sample("valid_match.cric")
 
     def _configure_window(self):
         self.root.title("CricLang")
