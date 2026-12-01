@@ -2,58 +2,79 @@
 Three-address code generation and execution for CricLang.
 
 Owner: Abdul Qudoos
+
+Every instruction has at most one operator on the right-hand side:
+    x = y op z      x = y      x = ! y
+    if x relop y goto L      goto L      L:      print x
+
+Ball records are translated into counter updates:
+    runs ball        team.runs, batter.runs, batter.balls, team.legal, bowler.conceded   (5)
+    dot ball         batter.balls, team.legal                                            (2)
+    wide / no-ball   team.runs, team.extras, bowler.conceded   - not a legal ball        (3)
+    leg-bye / bye    team.runs, team.extras, batter.balls, team.legal - not the bowler's (4)
+    wicket           team.wkts, team.legal, batter.balls, bowler.wkts                    (4)
+
+Conditions use short-circuit jumps: for a && b the second test only runs if the
+first one was true; for a || b only if the first one was false.
 """
 
-from dataclasses import dataclass
-from typing import Any, Iterable, List
+from dataclasses import dataclass, field
+from typing import Any, List
 
 
 @dataclass
 class TACInstruction:
-    op: str
-    arg1: Any = None
-    arg2: Any = None
-    result: Any = None
+    op: str                      # assign | bin | not | if | goto | label | print | print_score
+    args: List[Any] = field(default_factory=list)
+    comment: str = ""
     line: int = 0
-    extra: Any = None
 
     def __str__(self):
-        if self.op == "LABEL":
-            return f"{self.result}:"
-        if self.op == "GOTO":
-            return f"  GOTO {self.arg1}"
-        if self.op == "CONST":
-            return f"  {self.result} = {self.arg1}"
-        if self.op == "LOAD":
-            return f"  {self.result} = LOAD {self.arg1}"
-        if self.op == "STAT":
-            return f"  {self.result} = {self.arg1}({self.arg2})"
-        if self.op == "NOT":
-            return f"  {self.result} = NOT {self.arg1}"
-        if self.op == "IF_FALSE":
-            return f"  IF_FALSE {self.arg1} GOTO {self.arg2}"
-        if self.op in ("MATCH", "TEAM", "INNINGS", "OVER", "PRINT", "BALL"):
-            args = " ".join("" if v is None else str(v) for v in (self.arg1, self.arg2, self.result) if v is not None)
-            return f"  {self.op} {args}".rstrip()
-        if self.result is not None and self.op not in ("ASSIGN", "LET", "PARAM"):
-            return f"  {self.result} = {self.arg1} {self.op} {self.arg2}"
-        if self.op in ("ASSIGN", "LET"):
-            return f"  {self.result} = {self.arg1}"
-        if self.op == "PRINT_EXPR":
-            return f"  PRINT_EXPR {self.arg1}"
-        if self.op == "STAT":
-            return f"  {self.result} = {self.arg1}({self.arg2})"
-        return f"  {self.op} {self.arg1 if self.arg1 is not None else ''} {self.arg2 if self.arg2 is not None else ''}".rstrip()
+        a = self.args
+        if self.op == "label":
+            text = f"{a[0]}:"
+        elif self.op == "assign":
+            text = f"    {a[0]} = {fmt(a[1])}"
+        elif self.op == "bin":
+            text = f"    {a[0]} = {fmt(a[1])} {a[2]} {fmt(a[3])}"
+        elif self.op == "not":
+            text = f"    {a[0]} = ! {fmt(a[1])}"
+        elif self.op == "if":
+            text = f"    if {fmt(a[0])} {a[1]} {fmt(a[2])} goto {a[3]}"
+        elif self.op == "goto":
+            text = f"    goto {a[0]}"
+        elif self.op == "print":
+            text = f"    print {fmt(a[0])}"
+        elif self.op == "print_score":
+            text = f'    print {fmt(a[0])} "/" {fmt(a[1])}'
+        else:
+            text = f"    {self.op} {a}"
+        if self.comment:
+            text = f"{text:<38} // {self.comment}"
+        return text
 
 
+def fmt(value):
+    if isinstance(value, float):
+        return str(round(value, 4))
+    return str(value)
+
+
+# ======================================================================
+#                              Generator
+# ======================================================================
 class TACGenerator:
     def __init__(self):
         self.code = []
         self.temp_count = 0
         self.label_count = 0
+        self.ball_updates = 0
+        self.updates_per_over = []      # (team, over number, updates)
+        self.innings_meta = []          # batting order, dismissals, bowlers, for the scorecard
+        self.score_vars = set()         # variables that hold a score (runs/wickets pair)
 
-    def emit(self, op, arg1=None, arg2=None, result=None, line=0, extra=None):
-        ins = TACInstruction(op, arg1, arg2, result, line, extra)
+    def emit(self, op, *args, comment="", line=0):
+        ins = TACInstruction(op, list(args), comment, line)
         self.code.append(ins)
         return ins
 
@@ -65,93 +86,209 @@ class TACGenerator:
         self.label_count += 1
         return f"L{self.label_count}"
 
-    def generate(self, ast):
-        self.emit("MATCH", ast.match.name if ast.match else "", ast.match.format if ast.match else "t20")
+    def add(self, counter, amount, comment=""):
+        self.emit("bin", counter, counter, "+", amount, comment=comment)
+        self.ball_updates += 1
+
+    # ------------------------------------------------------------------
+    def generate(self, ast, statements=True):
         for item in ast.items:
-            if item.kind == "Team":
-                self.emit("TEAM", item.name, tuple(p for p, _, _ in item.players), line=item.line)
-            elif item.kind == "Innings":
-                self.emit("INNINGS", item.bat, item.bowl, line=item.line)
-                for ov in item.overs:
-                    self.emit("OVER", ov.number, ov.bowler, line=ov.line)
-                    for ball in ov.balls:
-                        dismissal = getattr(ball, "dismissal", None)
-                        fielder = getattr(ball, "fielder", None)
-                        extra = getattr(ball, "extra", None)
-                        self.emit("BALL", ball.batter, ball.type, ball.runs,
-                                  ball.line, f"{dismissal}|{fielder}|{extra}")
-            else:
+            if item.kind == "Innings":
+                self._innings(item)
+            elif statements and item.kind in ("Let", "Assign", "Print", "If", "While"):
                 self._stmt(item)
+        self._renumber_labels()
         return self.code
 
     def generate_tac(self, ast):
         return self.generate(ast)
 
-    def _stmt(self, stmt):
-        if stmt.kind == "Let":
-            value = self._expr(stmt.expr)
-            self.emit("LET", value, result=stmt.name, line=stmt.line)
-        elif stmt.kind == "Assign":
-            value = self._expr(stmt.expr)
-            self.emit("ASSIGN", value, result=stmt.name, line=stmt.line)
-        elif stmt.kind == "Print":
-            if stmt.string is not None:
-                self.emit("PRINT", stmt.string, line=stmt.line)
-            else:
-                value = self._expr(stmt.expr)
-                self.emit("PRINT_EXPR", value, line=stmt.line)
-        elif stmt.kind == "If":
-            cond = self._expr(stmt.cond)
-            else_label = self.label()
-            end_label = self.label()
-            self.emit("IF_FALSE", cond, else_label, line=stmt.line)
-            for child in stmt.then:
-                self._stmt(child)
-            self.emit("GOTO", end_label)
-            self.emit("LABEL", result=else_label)
-            for child in stmt.els or []:
-                self._stmt(child)
-            self.emit("LABEL", result=end_label)
-        elif stmt.kind == "While":
-            start = self.label()
-            end = self.label()
-            self.emit("LABEL", result=start)
-            cond = self._expr(stmt.cond)
-            self.emit("IF_FALSE", cond, end, line=stmt.line)
-            for child in stmt.body:
-                self._stmt(child)
-            self.emit("GOTO", start)
-            self.emit("LABEL", result=end)
+    # inherited attributes: batting team -> over -> bowler -> each ball
+    def _innings(self, inn):
+        meta = {"bat": inn.bat, "bowl": inn.bowl, "batters": [], "dismissals": {},
+                "bowlers": [], "bowler_balls": {}}
+        self.innings_meta.append(meta)
+        team = inn.bat
+        for ov in inn.overs:
+            before = self.ball_updates
+            if ov.bowler not in meta["bowlers"]:
+                meta["bowlers"].append(ov.bowler)
+            for ball in ov.balls:
+                if ball.batter not in meta["batters"]:
+                    meta["batters"].append(ball.batter)
+                self._ball(ball, team, ov.bowler, meta)
+            self.updates_per_over.append((team, ov.number, self.ball_updates - before))
 
-    def _expr(self, expr):
-        if expr.kind == "Num":
-            if expr.type == "score":
-                value = expr.value
+    def _ball(self, b, team, bowler, meta):
+        note = b.text
+        legal = True
+        if b.type == "runs":
+            self.add(f"{team}.runs", b.runs, note)
+            self.add(f"{b.batter}.runs", b.runs)
+            self.add(f"{b.batter}.balls", 1)
+            self.add(f"{team}.legal", 1)
+            self.add(f"{bowler}.conceded", b.runs)
+        elif b.type == "dot":
+            self.add(f"{b.batter}.balls", 1, note)
+            self.add(f"{team}.legal", 1)
+        elif b.type == "extra" and b.extra in ("wd", "nb"):
+            legal = False
+            self.add(f"{team}.runs", b.runs, note)
+            self.add(f"{team}.extras", b.runs)
+            self.add(f"{bowler}.conceded", b.runs)
+        elif b.type == "extra":                      # leg-bye or bye
+            self.add(f"{team}.runs", b.runs, note)
+            self.add(f"{team}.extras", b.runs)
+            self.add(f"{b.batter}.balls", 1)
+            self.add(f"{team}.legal", 1)
+        else:                                        # wicket
+            self.add(f"{team}.wkts", 1, note)
+            self.add(f"{team}.legal", 1)
+            self.add(f"{b.batter}.balls", 1)
+            if b.dismissal != "runout":              # a run out is not credited to the bowler
+                self.add(f"{bowler}.wkts", 1)
+            meta["dismissals"][b.batter] = dismissal_text(b, bowler)
+        if legal:
+            meta["bowler_balls"][bowler] = meta["bowler_balls"].get(bowler, 0) + 1
+
+    # ------------------------------------------------------------------
+    def _stmt(self, s):
+        k = s.kind
+        if k in ("Let", "Assign"):
+            if k == "Let" and self._is_score(s.expr):
+                self.score_vars.add(s.name)
+            if s.name in self.score_vars:
+                runs, wkts = self._score_parts(s.expr)
+                self.emit("assign", f"{s.name}.runs", runs, comment=f"{s.name} = score", line=s.line)
+                self.emit("assign", f"{s.name}.wkts", wkts)
             else:
-                value = expr.value
-            temp = self.temp()
-            self.emit("CONST", value, result=temp, line=expr.line)
-            return temp
-        if expr.kind == "Var":
-            temp = self.temp()
-            self.emit("LOAD", expr.name, result=temp, line=expr.line)
-            return temp
-        if expr.kind == "Stat":
-            temp = self.temp()
-            self.emit("STAT", expr.stat, expr.arg, temp, line=expr.line)
-            return temp
-        if expr.kind == "Not":
-            value = self._expr(expr.expr)
-            temp = self.temp()
-            self.emit("NOT", value, result=temp, line=expr.line)
-            return temp
-        if expr.kind == "Bin":
-            left = self._expr(expr.left)
-            right = self._expr(expr.right)
-            temp = self.temp()
-            self.emit(expr.op, left, right, temp, expr.line)
-            return temp
-        raise ValueError("Unknown expression node")
+                value = self._expr(s.expr)
+                self.emit("assign", s.name, value, line=s.line)
+        elif k == "Print":
+            if s.string is not None:
+                self.emit("print", f'"{s.string}"', line=s.line)
+            elif self._is_score(s.expr):
+                runs, wkts = self._score_parts(s.expr)
+                self.emit("print_score", runs, wkts, line=s.line)
+            else:
+                self.emit("print", self._expr(s.expr), line=s.line)
+        elif k == "If":
+            l_true, l_false = self.label(), self.label()
+            self._cond(s.cond, l_true, l_false)
+            self.emit("label", l_true)
+            for child in s.then:
+                self._stmt(child)
+            if s.els:
+                l_end = self.label()
+                self.emit("goto", l_end)
+                self.emit("label", l_false)
+                for child in s.els:
+                    self._stmt(child)
+                self.emit("label", l_end)
+            else:
+                self.emit("label", l_false)
+        elif k == "While":
+            l_test, l_body, l_exit = self.label(), self.label(), self.label()
+            self.emit("label", l_test)
+            self._cond(s.cond, l_body, l_exit)
+            self.emit("label", l_body)
+            for child in s.body:
+                self._stmt(child)
+            self.emit("goto", l_test)
+            self.emit("label", l_exit)
+
+    def _cond(self, e, l_true, l_false):
+        """Jump to l_true if e holds, otherwise to l_false (short-circuit)."""
+        if e.kind == "Not":
+            return self._cond(e.expr, l_false, l_true)
+        if e.kind == "Bin" and e.op == "&&":
+            middle = self.label()
+            self._cond(e.left, middle, l_false)
+            self.emit("label", middle)
+            self._cond(e.right, l_true, l_false)
+            return
+        if e.kind == "Bin" and e.op == "||":
+            middle = self.label()
+            self._cond(e.left, l_true, middle)
+            self.emit("label", middle)
+            self._cond(e.right, l_true, l_false)
+            return
+        left, right, op = e.left, e.right, e.op
+        # overs(T) relop x.y  ->  T.legal relop x*6 + y  (overs are stored as legal balls)
+        if left.kind == "Stat" and left.stat == "overs" and right.kind == "Num" and right.type == "decimal":
+            whole, part = right.text.split(".")
+            self.emit("if", f"{left.arg}.legal", op, int(whole) * 6 + int(part), l_true, line=e.line)
+            self.emit("goto", l_false)
+            return
+        a = self._expr(left)
+        b = self._expr(right)
+        self.emit("if", a, op, b, l_true, line=e.line)
+        self.emit("goto", l_false)
+
+    def _expr(self, e):
+        k = e.kind
+        if k == "Num":
+            return e.value[0] if e.type == "score" else e.value     # a score compares by its runs
+        if k == "Var":
+            return f"{e.name}.runs" if e.name in self.score_vars else e.name
+        if k == "Stat":
+            x = e.arg
+            is_team = getattr(e, "argkind", "team") == "team"
+            if e.stat in ("runs", "score"):
+                return f"{x}.runs"
+            if e.stat == "wickets":
+                return f"{x}.wkts"
+            if e.stat == "extras":
+                return f"{x}.extras"
+            if e.stat == "balls":
+                return f"{x}.legal" if is_team else f"{x}.balls"
+            if e.stat == "runrate":
+                t1 = self.temp()
+                self.emit("bin", t1, f"{x}.runs", "*", 6, comment=f"runrate({x})")
+                t2 = self.temp()
+                self.emit("bin", t2, t1, "/", f"{x}.legal")
+                return t2
+            if e.stat == "overs":
+                t1, t2, t3, t4 = self.temp(), self.temp(), self.temp(), self.temp()
+                self.emit("bin", t1, f"{x}.legal", "div", 6, comment=f"overs({x}) as x.y")
+                self.emit("bin", t2, f"{x}.legal", "mod", 6)
+                self.emit("bin", t3, t2, "/", 10)
+                self.emit("bin", t4, t1, "+", t3)
+                return t4
+        if k == "Bin":
+            a = self._expr(e.left)          # left operand first: left associativity
+            b = self._expr(e.right)
+            t = self.temp()
+            self.emit("bin", t, a, e.op, b, line=e.line)
+            return t
+        if k == "Not":
+            a = self._expr(e.expr)
+            t = self.temp()
+            self.emit("not", t, a)
+            return t
+        raise ValueError(f"Cannot translate expression {k}")
+
+    def _is_score(self, e):
+        return ((e.kind == "Num" and e.type == "score")
+                or (e.kind == "Stat" and e.stat == "score")
+                or (e.kind == "Var" and e.name in self.score_vars))
+
+    def _score_parts(self, e):
+        if e.kind == "Num":
+            return e.value
+        if e.kind == "Var":
+            return f"{e.name}.runs", f"{e.name}.wkts"
+        return f"{e.arg}.runs", f"{e.arg}.wkts"
+
+    def _renumber_labels(self):
+        """Number labels in order of first use, so the listing reads top to bottom."""
+        order = {}
+        for ins in self.code:
+            for a in ins.args:
+                if isinstance(a, str) and a.startswith("L") and a[1:].isdigit() and a not in order:
+                    order[a] = f"L{len(order) + 1}"
+        for ins in self.code:
+            ins.args = [order.get(a, a) if isinstance(a, str) else a for a in ins.args]
 
     def to_text(self):
         return "\n".join(str(ins) for ins in self.code)
@@ -161,243 +298,148 @@ class TACGenerator:
         return self.code
 
 
+def dismissal_text(ball, bowler):
+    how = ball.dismissal
+    if how == "caught":
+        return f"c {ball.fielder} b {bowler}"
+    if how == "lbw":
+        return f"lbw b {bowler}"
+    if how == "stumped":
+        return f"st b {bowler}"
+    if how == "runout":
+        return "run out"
+    return f"b {bowler}"
+
+
 def generate_tac(ast):
     return TACGenerator().generate(ast)
 
 
-def innings_totals(ast):
-    totals = []
-    for item in ast.items:
-        if item.kind != "Innings":
-            continue
-        totals.append(_innings_totals(item))
-    return totals
-
-
-def _innings_totals(innings):
-    runs = extras = wickets = legal_balls = 0
-    bat_runs = {}
-    bat_balls = {}
-    bat_out = {}
-    dismissals = {}
-    score_runs = 0
-    runs_by_batter = {}
-    for ov in innings.overs:
-        for ball in ov.balls:
-            name = ball.batter
-            bat_runs.setdefault(name, 0)
-            bat_balls.setdefault(name, 0)
-            ball_runs = ball.runs
-            if ball.type == "extra":
-                extras += ball_runs
-                runs += ball_runs
-                if ball.extra not in ("wd", "nb"):
-                    legal_balls += 1
-                    bat_balls[name] += 1
-            else:
-                legal_balls += 1
-                bat_balls[name] += 1
-                if ball.type == "runs":
-                    bat_runs[name] += ball_runs
-                    runs += ball_runs
-                    score_runs += ball_runs
-                elif ball.type == "dot":
-                    pass
-            if ball.type == "out":
-                wickets += 1
-                dismissal = getattr(ball, "dismissal", "bowled")
-                bat_out[name] = True
-                dismissals[name] = dismissal
-    overs = overs_value(legal_balls)
-    return {
-        "bat": innings.bat,
-        "bowl": innings.bowl,
-        "runs": runs,
-        "wickets": wickets,
-        "extras": extras,
-        "balls": legal_balls,
-        "overs": overs,
-        "bat_runs": bat_runs,
-        "bat_balls": bat_balls,
-        "bat_out": bat_out,
-        "dismissals": dismissals,
-    }
-
-
-def overs_value(legal_balls):
-    complete, remainder = divmod(legal_balls, 6)
-    return float(f"{complete}.{remainder}")
-
-
+# ======================================================================
+#                              Executor
+# ======================================================================
 class TACExecutor:
+    MAX_STEPS = 100000
+
     def __init__(self):
-        self.vars = {}
+        self.memory = {}
         self.output = []
-        self.teams = {}
-        self.innings = []
-        self.current_innings = None
-        self.player_stats = {}
+        self.steps = 0
+
+    def value(self, x):
+        if isinstance(x, (int, float)):
+            return x
+        if isinstance(x, str) and x.startswith('"'):
+            return x[1:-1]
+        return self.memory.get(x, 0)            # counters and variables start at 0
 
     def execute(self, code_or_ast):
-        ast = code_or_ast if hasattr(code_or_ast, "items") else None
-        if ast is not None:
-            code = TACGenerator().generate(ast)
-            totals = {t["bat"]: t for t in innings_totals(ast)}
-        elif isinstance(code_or_ast, Iterable) and not isinstance(code_or_ast, (str, bytes)):
-            code = list(code_or_ast)
-            totals = {}
+        if hasattr(code_or_ast, "items"):        # an AST: generate the code first
+            gen = TACGenerator()
+            code = gen.generate(code_or_ast)
+            meta = gen.innings_meta
         else:
-            raise TypeError("TACExecutor needs an AST or an iterable of TACInstruction objects")
+            code = list(code_or_ast)
+            meta = []
+        labels = {ins.args[0]: i for i, ins in enumerate(code) if ins.op == "label"}
 
-        ip = 0
-        temps = {}
-        labels = {}
-        for i, ins in enumerate(code):
-            if ins.op == "LABEL":
-                labels[ins.result] = i
-        loops = 0
-
-        while ip < len(code):
-            ins = code[ip]
-            op = ins.op
-            if op == "MATCH":
-                pass
-            elif op == "TEAM":
-                players = tuple(ins.arg2) if isinstance(ins.arg2, (tuple, list)) else ()
-                self.teams[ins.arg1] = {"players": players}
-            elif op == "INNINGS":
-                match = next((t for t in self.innings if t["bat"] == ins.arg1), None)
-                if match is None:
-                    match = {
-                        "bat": ins.arg1, "bowl": ins.arg2, "runs": 0, "wickets": 0,
-                        "extras": 0, "balls": 0, "overs": 0.0,
-                        "bat_runs": {}, "bat_balls": {}, "bat_out": {}, "dismissals": {},
-                    }
-                    self.innings.append(match)
-                self.current_innings = match
-            elif op == "OVER":
-                pass
-            elif op == "BALL":
-                self._ball(ins)
-            elif op == "CONST":
-                temps[ins.result] = ins.arg1
-            elif op == "LET":
-                self.vars[ins.result] = self._resolve(ins.arg1, temps)
-            elif op == "ASSIGN":
-                self.vars[ins.result] = self._resolve(ins.arg1, temps)
-            elif op == "LOAD":
-                temps[ins.result] = self.vars.get(ins.arg1, 0)
-            elif op == "STAT":
-                temps[ins.result] = self._stat(ins.arg1, ins.arg2, totals)
-            elif op in ("+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!=", "&&", "||"):
-                left = self._resolve(ins.arg1, temps)
-                right = self._resolve(ins.arg2, temps)
-                temps[ins.result] = self._binary(op, left, right)
-            elif op == "NOT":
-                temps[ins.result] = not bool(self._resolve(ins.arg1, temps))
-            elif op == "PRINT":
-                self.output.append(str(ins.arg1))
-            elif op == "PRINT_EXPR":
-                self.output.append(str(self._resolve(ins.arg1, temps)))
-            elif op == "IF_FALSE":
-                if not bool(self._resolve(ins.arg1, temps)):
-                    ip = labels[ins.arg2]
+        pc = 0
+        while pc < len(code):
+            self.steps += 1
+            if self.steps > self.MAX_STEPS:
+                raise RuntimeError(f"Execution stopped after {self.MAX_STEPS} steps "
+                                   f"(possible infinite while loop)")
+            ins = code[pc]
+            a = ins.args
+            if ins.op == "assign":
+                self.memory[a[0]] = self.value(a[1])
+            elif ins.op == "bin":
+                self.memory[a[0]] = self.arith(self.value(a[1]), a[2], self.value(a[3]), ins)
+            elif ins.op == "not":
+                self.memory[a[0]] = not self.value(a[1])
+            elif ins.op == "if":
+                if self.compare(self.value(a[0]), a[1], self.value(a[2])):
+                    pc = labels[a[3]]
                     continue
-            elif op == "GOTO":
-                ip = labels[ins.arg1]
+            elif ins.op == "goto":
+                pc = labels[a[0]]
                 continue
+            elif ins.op == "print":
+                self.output.append(fmt(self.value(a[0])))
+            elif ins.op == "print_score":
+                self.output.append(f"{fmt(self.value(a[0]))}/{fmt(self.value(a[1]))}")
+            pc += 1
 
-            ip += 1
-            loops += 1
-            if loops > 100000:
-                raise RuntimeError("TAC execution exceeded 100000 steps (possible infinite while loop)")
-
-        return {"output": self.output, "innings": self.innings, "variables": self.vars}
-
-    def _resolve(self, value, temps):
-        if isinstance(value, str) and value in temps:
-            return temps[value]
-        if isinstance(value, str) and value in self.vars:
-            return self.vars[value]
-        return value
-
-    def _binary(self, op, left, right):
-        if op == "+": return left + right
-        if op == "-": return left - right
-        if op == "*": return left * right
-        if op == "/": return left / right if right != 0 else float("inf")
-        if op == "<": return left < right
-        if op == "<=": return left <= right
-        if op == ">": return left > right
-        if op == ">=": return left >= right
-        if op == "==": return left == right
-        if op == "!=": return left != right
-        if op == "&&": return bool(left) and bool(right)
-        if op == "||": return bool(left) or bool(right)
-        raise ValueError(f"Unknown TAC operator {op}")
-
-    def _stat(self, stat, team, totals):
-        if team not in totals:
-            return 0
-        t = totals[team]
-        if stat == "score": return (t["runs"], 0)
-        if stat == "wickets": return t["wickets"]
-        if stat == "overs": return t["overs"]
-        if stat == "runrate":
-            balls = t["balls"]
-            return (t["runs"] * 6.0 / balls) if balls else 0.0
-        if stat == "runs": return t["runs"]
-        if stat == "balls": return t["balls"]
-        if stat == "extras": return t["extras"]
-        return 0
+        return {"output": self.output, "variables": self.memory,
+                "innings": build_innings(meta, self.memory)}
 
     def run(self, code_or_ast):
         return self.execute(code_or_ast)
 
-    def _ball(self, ins):
-        if self.current_innings is None:
-            return
-        batter = ins.arg1
-        kind = ins.arg2
-        runs = ins.arg1 if False else ins.extra
-        if kind == "runs":
-            value = ins.result
-        elif kind == "extra":
-            value = ins.result
-        elif kind == "dot":
-            value = 0
-        else:
-            value = 0
+    @staticmethod
+    def arith(x, op, y, ins):
+        if op == "+":
+            return x + y
+        if op == "-":
+            return x - y
+        if op == "*":
+            return x * y
+        if op == "/":
+            if y == 0:
+                raise RuntimeError(f"Division by zero in '{str(ins).strip()}' "
+                                   f"(for example a run rate before any legal ball)")
+            return x / y
+        if op == "div":
+            return x // y
+        if op == "mod":
+            return x % y
+        raise RuntimeError(f"Unknown operator {op}")
 
-        current = self.current_innings
-        current["bat_runs"].setdefault(batter, 0)
-        current["bat_balls"].setdefault(batter, 0)
-        is_extra = kind == "extra"
-        packed = ins.extra or ""
-        extra_name = packed.split("|")[-1]
-        if kind == "runs":
-            current["runs"] += value
-            current["bat_runs"][batter] += value
-            current["balls"] += 1
-            current["bat_balls"][batter] += 1
-        elif kind == "dot":
-            current["balls"] += 1
-            current["bat_balls"][batter] += 1
-        elif is_extra:
-            current["extras"] += value
-            current["runs"] += value
-            if extra_name not in ("wd", "nb"):
-                current["balls"] += 1
-                current["bat_balls"][batter] += 1
-        if kind == "out":
-            current["wickets"] += 1
-            current["bat_out"][batter] = True
-            dismissal = packed.split("|")[0] if packed else "out"
-            current["dismissals"][batter] = dismissal
-        complete, remainder = divmod(current["balls"], 6)
-        current["overs"] = float(f"{complete}.{remainder}")
+    @staticmethod
+    def compare(x, op, y):
+        return {"<": x < y, "<=": x <= y, ">": x > y, ">=": x >= y,
+                "==": x == y, "!=": x != y}[op]
 
 
 def execute_tac(code_or_ast):
     return TACExecutor().execute(code_or_ast)
 
+
+# ======================================================================
+#                              Scorecard
+# ======================================================================
+def build_innings(meta, mem):
+    cards = []
+    for m in meta:
+        team = m["bat"]
+        legal = mem.get(f"{team}.legal", 0)
+        runs = mem.get(f"{team}.runs", 0)
+        complete, rest = divmod(legal, 6)
+        bowlers = []
+        for name in m["bowlers"]:
+            balls = m["bowler_balls"].get(name, 0)
+            conceded = mem.get(f"{name}.conceded", 0)
+            bowlers.append({"name": name, "overs": f"{balls // 6}.{balls % 6}", "runs": conceded,
+                            "wickets": mem.get(f"{name}.wkts", 0),
+                            "economy": round(conceded * 6 / balls, 2) if balls else 0.0})
+        cards.append({
+            "bat": team, "bowl": m["bowl"],
+            "runs": runs, "wickets": mem.get(f"{team}.wkts", 0),
+            "extras": mem.get(f"{team}.extras", 0),
+            "balls": legal, "overs": float(f"{complete}.{rest}"),
+            "run_rate": round(runs * 6 / legal, 2) if legal else 0.0,
+            "bat_runs": {p: mem.get(f"{p}.runs", 0) for p in m["batters"]},
+            "bat_balls": {p: mem.get(f"{p}.balls", 0) for p in m["batters"]},
+            "dismissals": dict(m["dismissals"]),
+            "bowlers": bowlers,
+        })
+    return cards
+
+
+def innings_totals(ast):
+    """Scorecard for every innings, computed by running only the ball-by-ball TAC."""
+    gen = TACGenerator()
+    code = gen.generate(ast, statements=False)
+    executor = TACExecutor()
+    executor.execute(code)
+    return build_innings(gen.innings_meta, executor.memory)

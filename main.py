@@ -26,6 +26,8 @@ def format_scorecard(result):
             suffix = inn["dismissals"].get(batter)
             status = suffix if suffix else "not out"
             lines.append(f"  {batter}: {runs} ({balls}) - {status}")
+        for b in inn.get("bowlers", []):
+            lines.append(f"  {b['name']}: {b['overs']} overs, {b['runs']} runs, {b['wickets']} wkts")
     return "\n".join(lines)
 
 
@@ -45,7 +47,7 @@ def main(argv=None):
     if args.file and args.file != "-":
         source = Path(args.file).read_text(encoding="utf-8")
     else:
-        source = sys.stdin.read() if not args.file else sys.stdin.read()
+        source = sys.stdin.read()
 
     result = Compiler(run=not args.no_run).compile(source)
 

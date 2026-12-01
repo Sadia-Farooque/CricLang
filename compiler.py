@@ -28,6 +28,8 @@ class CompileResult:
     tac: List = field(default_factory=list)
     output: List = field(default_factory=list)
     innings: List = field(default_factory=list)
+    ball_updates: int = 0
+    updates_per_over: List = field(default_factory=list)
 
     @property
     def success(self):
@@ -73,7 +75,10 @@ class Compiler:
         if semantic.errors:
             return result
 
-        result.tac = TACGenerator().generate(ast)
+        generator = TACGenerator()
+        result.tac = generator.generate(ast)
+        result.ball_updates = generator.ball_updates
+        result.updates_per_over = generator.updates_per_over
         result.innings = innings_totals(ast)
 
         if self.run:
