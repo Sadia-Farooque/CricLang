@@ -1,0 +1,29 @@
+match PAKvIND format t20;
+
+team PAK {
+  Babar, Rizwan, Fakhar, Haider, Shadab,
+  Iftekhar, Azam, Nawaz, Shaheen, Haris, Naseem
+}
+
+team IND {
+  Rohit, Gill, Virat, Iyer, Pant,
+  Jadeja, Ashwin, Hardik, Bumrah, Siraj, Kuldeep
+}
+
+innings PAK vs IND {
+  over 1 by Bumrah {
+    Babar 4;
+    Rizwan dot;
+    Fakhar 1wd;
+    Rizwan 1;
+    Babar 2;
+    Babar dot;
+  }
+}
+
+let rr = runrate(PAK);
+if (rr >= 8.0) {
+  print "Strong start";
+} else {
+  print "Under pressure";
+}
