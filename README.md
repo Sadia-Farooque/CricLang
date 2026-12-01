@@ -13,13 +13,17 @@ statistics and a scorecard.
 
 ```
 CricLang/
-├── criclang/
-│   ├── __init__.py
-│   ├── lexer.py        # lexical analysis
-│   ├── grammar.py      # grammar, FIRST/FOLLOW, LL(1) table
-│   ├── parser.py       # LL(1) parser, parse tree, AST, error recovery
-│   └── semantic.py     # symbol table, cricket rules, type checking
-├── simple_gui.py       # simple GUI for the front end
+├── ui/
+│   └── app.py          # advanced graphical interface
+├── main.py             # CLI and GUI launcher
+├── simple_gui.py       # graphical entry point
+├── compiler.py         # compiler pipeline
+├── lexer.py            # lexical analysis
+├── grammar.py          # grammar, FIRST/FOLLOW, LL(1) table
+├── parser.py           # parser, parse tree, AST, recovery
+├── semantic.py         # symbol table and cricket rules
+├── tac.py              # TAC generation and execution
+├── criclang/           # import compatibility package
 ├── .gitignore
 └── README.md
 ```
@@ -27,6 +31,12 @@ CricLang/
 ## How to run
 
 Requires **Python 3.8 or newer**. No extra packages are needed (standard library only).
+
+```bash
+python main.py
+```
+
+or:
 
 ```bash
 python simple_gui.py

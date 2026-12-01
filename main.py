@@ -34,7 +34,13 @@ def main(argv=None):
     parser.add_argument("file", nargs="?", help="CricLang source file, or '-' for stdin")
     parser.add_argument("--no-run", action="store_true", help="Compile without executing")
     parser.add_argument("--tac", action="store_true", help="Print generated three-address code")
+    parser.add_argument("--gui", action="store_true", help="Open the graphical interface")
     args = parser.parse_args(argv)
+
+    if args.gui or (args.file is None and not args.no_run and not args.tac):
+        from ui.app import launch
+        launch()
+        return 0
 
     if args.file and args.file != "-":
         source = Path(args.file).read_text(encoding="utf-8")
