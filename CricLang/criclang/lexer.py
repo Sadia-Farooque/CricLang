@@ -1,6 +1,6 @@
 """
 CricLang Lexical Analyzer
-Owner: Abdul Qudoos
+Owner: Sadia Fatima
 
 Reads source characters and groups them into tokens.
   - Longest-match rule; on a tie the earlier rule wins.

@@ -1,6 +1,6 @@
 """
 CricLang Grammar, FIRST/FOLLOW sets and LL(1) parsing table
-Owner: Abdul Qudoos
+Owner: Sadia Fatima
 
 The 75 productions are numbered exactly as in the report.
 The table is BUILT AUTOMATICALLY from FIRST and FOLLOW sets, and the
