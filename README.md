@@ -161,7 +161,7 @@ CricLang/
 
 ## Team
 
-**Group 6 – Compiler Construction Lab, Sukkur IBA University**
+**Compiler Construction Lab, Sukkur IBA University**
 
 | Member | Responsibilities |
 |---|---|
