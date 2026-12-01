@@ -47,32 +47,41 @@ class Compiler:
         tokens, lex_errors = lexer.tokenize()
 
         tree, syntax_errors, trace = parse(tokens)
-        ast = build_ast(tree)
-
-        semantic = analyze(ast)
-        semantic_errors = semantic.errors
-
-        generator = TACGenerator()
-        tac = generator.generate(ast)
 
         result = CompileResult(
             source=source,
             tokens=tokens,
             lex_errors=lex_errors,
             syntax_errors=syntax_errors,
-            ast=ast,
             parse_tree=tree,
             trace=trace,
-            symbol_table=semantic.symbol_table(),
-            rule_report=semantic.rule_report(),
-            semantic_errors=semantic_errors,
-            tac=tac,
-            innings=innings_totals(ast),
         )
 
-        if self.run and result.success:
-            executed = TACExecutor().execute(ast)
-            result.output = executed["output"]
+        # If the parser had to recover from errors, stop here: the recovered tree
+        # can be incomplete, and a scorecard built from it could be misleading.
+        if lex_errors or syntax_errors:
+            return result
+
+        ast = build_ast(tree)
+        semantic = analyze(ast)
+        result.ast = ast
+        result.semantic_errors = semantic.errors
+        result.symbol_table = semantic.symbol_table()
+        result.rule_report = semantic.rule_report()
+
+        # Code generation only for a program that passed every check.
+        if semantic.errors:
+            return result
+
+        result.tac = TACGenerator().generate(ast)
+        result.innings = innings_totals(ast)
+
+        if self.run:
+            try:
+                executed = TACExecutor().execute(ast)
+                result.output = executed["output"]
+            except (RuntimeError, ZeroDivisionError) as error:
+                result.output = [f"Runtime error: {error}"]
 
         return result
 
