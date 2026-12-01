@@ -30,11 +30,11 @@ class CricLangApp:
         self._configure_window()
         self._configure_styles()
         self._build_ui()
-        self.load_sample("valid_match.cric")
+        self.load_sample("case_study.cric")
 
     def _configure_window(self):
         self.root.title("CricLang")
-        self.root.geometry("1180x760")
+        self.root.geometry("1320x780")
         self.root.minsize(900, 620)
         self.root.configure(bg=self.BG)
         try:
@@ -61,12 +61,12 @@ class CricLangApp:
         style.map("Treeview", background=[("selected", "#DDE7EA")],
                   foreground=[("selected", self.INK)])
 
-        style.configure("Notebook", background=self.BG, borderwidth=0)
-        style.configure("Notebook.Tab", background=self.PANEL_ALT,
-                        foreground=self.MUTED, padding=(10, 7),
+        style.configure("TNotebook", background=self.PANEL, borderwidth=0)
+        style.configure("TNotebook.Tab", background=self.PANEL_ALT,
+                        foreground=self.MUTED, padding=(8, 6),
                         borderwidth=0,
-                        font=("Segoe UI", 9, "bold"))
-        style.map("Notebook.Tab",
+                        font=("Segoe UI", 9))
+        style.map("TNotebook.Tab",
                   background=[("selected", self.PANEL)],
                   foreground=[("selected", self.NAVY)])
 
@@ -104,8 +104,8 @@ class CricLangApp:
 
         body = tk.Frame(self.root, bg=self.BG)
         body.pack(fill="both", expand=True, padx=12, pady=12)
-        body.grid_columnconfigure(1, weight=3)
-        body.grid_columnconfigure(2, weight=2)
+        body.grid_columnconfigure(1, weight=1, uniform="main")
+        body.grid_columnconfigure(2, weight=1, uniform="main")
         body.grid_rowconfigure(0, weight=1)
 
         sidebar = tk.Frame(body, bg=self.PANEL, highlightbackground=self.BORDER,
@@ -150,12 +150,12 @@ class CricLangApp:
                      fill="x", padx=14, pady=(14, 8))
 
         examples_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "examples")
-        names = [
-            ("Valid match", "valid_match.cric"),
-            ("Boundary case", "boundary_match.cric"),
-            ("Syntax error", "invalid_syntax.cric"),
-            ("Semantic error", "invalid_semantic.cric"),
-        ]
+        names = []
+        if os.path.isdir(examples_dir):
+            for filename in sorted(os.listdir(examples_dir)):
+                if filename.endswith(".cric"):
+                    label = filename[:-5].lstrip("0123456789_").replace("_", " ").capitalize()
+                    names.append((label, filename))
         for label, filename in names:
             frame = tk.Frame(parent, bg=self.PANEL)
             frame.pack(fill="x", padx=8, pady=1)
@@ -186,7 +186,7 @@ class CricLangApp:
         tk.Label(info, text="T20 / ODI", bg=self.PANEL, fg=self.INK,
                  font=("Segoe UI", 9), anchor="w").pack(fill="x", pady=3)
 
-        tk.Label(parent, text="Python 3.8+", bg=self.PANEL, fg=self.MUTED,
+        tk.Label(parent, text="Python 3.10+", bg=self.PANEL, fg=self.MUTED,
                  font=("Segoe UI", 8), anchor="w").pack(
                      side="bottom", fill="x", padx=14, pady=12)
 
@@ -293,6 +293,10 @@ class CricLangApp:
         for match in re.finditer(r"\b\d+(?:\.\d+)?(?:/\d+)?(?:wd|nb|lb|b)?\b", text):
             self.editor.tag_add("number", f"1.0+{match.start()}c",
                                 f"1.0+{match.end()}c")
+        if self.result is not None and text == getattr(self, "compiled_text", None):
+            for line in getattr(self, "error_lines", ()):
+                self.editor.tag_add("error", f"{line}.0", f"{line}.end")
+            self.editor.tag_raise("error")
 
     def _build_output(self, parent):
         top = tk.Frame(parent, bg=self.PANEL, height=42)
@@ -308,23 +312,23 @@ class CricLangApp:
 
         self.console = self._text_tab(notebook, "Console")
         self.diagnostics = self._tree_tab(
-            notebook, "Diagnostics",
+            notebook, "Errors",
             ("phase", "location", "message", "recovery"),
             (70, 75, 280, 150))
 
-        self.scorecard = self._text_tab(notebook, "Scorecard")
+        self.scorecard = self._text_tab(notebook, "Score")
         self.tokens = self._tree_tab(
             notebook, "Tokens",
             ("type", "lexeme", "line", "column"),
             (90, 130, 55, 55))
         self.parse_tree = self._tree_tab(
-            notebook, "Parse Tree", ("node", "production"), (300, 180))
+            notebook, "Parse Tree", ("production",), (90,), tree=True)
         self.symbols = self._tree_tab(
             notebook, "Symbols", ("name", "kind", "type", "details"), (110, 75, 70, 180))
         self.rules = self._tree_tab(
             notebook, "Rules", ("rule", "check", "status"), (55, 300, 70))
         self.tac = self._text_tab(notebook, "TAC")
-        self.grammar = self._text_tab(notebook, "Grammar")
+        self.grammar = self._text_tab(notebook, "LL(1)")
 
         self.diagnostics.bind("<Double-1>", self._jump_to_diagnostic)
 
@@ -337,9 +341,13 @@ class CricLangApp:
         notebook.add(frame, text=name)
         return text
 
-    def _tree_tab(self, notebook, name, columns, widths):
+    def _tree_tab(self, notebook, name, columns, widths, tree=False):
         frame = tk.Frame(notebook, bg=self.PANEL)
-        tree = ttk.Treeview(frame, columns=columns, show="headings")
+        is_tree = tree
+        tree = ttk.Treeview(frame, columns=columns, show="tree headings" if is_tree else "headings")
+        if is_tree:
+            tree.heading("#0", text="NODE", anchor="w")
+            tree.column("#0", width=320, stretch=True)
         for column, width in zip(columns, widths):
             tree.heading(column, text=column.upper())
             tree.column(column, width=width, stretch=True,
@@ -437,6 +445,7 @@ class CricLangApp:
         self.compile_time = (time.perf_counter() - started) * 1000
 
         self._render_diagnostics(result)
+        self._highlight_errors(result)
         self._render_tokens(result)
         self._render_parse_tree(result)
         self._render_symbols(result)
@@ -446,12 +455,36 @@ class CricLangApp:
         self._render_console(result)
         self._render_scorecard(result)
 
+        phases = self._phase_summary(result)
         if result.success:
             self.status_text.configure(
-                text=f"Compiled successfully  ·  {len(result.tokens)} tokens  ·  {self.compile_time:.1f} ms")
+                text=f"{phases}     ·  {len(result.tokens) - 1} tokens  ·  {len(result.tac)} TAC instructions"
+                     f"  ·  {self.compile_time:.1f} ms", fg=self.GREEN)
         else:
             self.status_text.configure(
-                text=f"{len(result.errors)} error(s)  ·  {self.compile_time:.1f} ms")
+                text=f"{phases}     ·  {len(result.errors)} error(s), double-click one in Errors to jump to its line",
+                fg=self.RED)
+
+    def _highlight_errors(self, result):
+        self.compiled_text = self.editor.get("1.0", "end-1c")
+        self.error_lines = sorted({e.line for e in result.errors if e.line})
+        self.editor.tag_remove("error", "1.0", "end")
+        for error in result.errors:
+            if error.line:
+                self.editor.tag_add("error", f"{error.line}.0", f"{error.line}.end")
+        self.editor.tag_raise("error")
+
+    def _phase_summary(self, result):
+        def mark(failed, ran=True):
+            return "✗" if failed else ("✓" if ran else "–")
+        front_ok = not (result.lex_errors or result.syntax_errors)
+        sem_ok = front_ok and not result.semantic_errors
+        parts = [f"Lexical {mark(result.lex_errors)}",
+                 f"Syntax {mark(result.syntax_errors)}",
+                 f"Semantic {mark(result.semantic_errors, front_ok)}",
+                 f"TAC {mark(False, sem_ok)}",
+                 f"Run {mark(any(o.startswith('Runtime error') for o in result.output), sem_ok)}"]
+        return "   ".join(parts)
 
     def _clear_tree(self, tree):
         for item in tree.get_children():
@@ -466,7 +499,7 @@ class CricLangApp:
             phase = getattr(error, "phase", "Semantic" if rule else "Error")
             self.diagnostics.insert("", "end", values=(phase, location,
                                                        error.message, recovery),
-                                    tags=(str(error.line),))
+                                    tags=("error",))
         if not result.errors:
             self.diagnostics.insert("", "end", values=("OK", "—",
                                                        "No errors found", "—"))
@@ -500,15 +533,17 @@ class CricLangApp:
         if result.parse_tree is None:
             return
 
-        def add(node, parent=""):
-            production = node.prod if node.prod is not None else ""
+        def add(node, parent="", depth=0):
+            production = f"({node.prod})" if node.prod is not None else ""
             label = node.to_dict()["label"]
-            item = self.parse_tree.insert(parent, "end", text="", values=(label,
-                                                                          production))
+            tags = ("recovered",) if "[" in label else ()
+            item = self.parse_tree.insert(parent, "end", text=label, values=(production,),
+                                          open=depth < 4, tags=tags)
             for child in node.children:
-                add(child, item)
+                add(child, item, depth + 1)
 
         add(result.parse_tree)
+        self.parse_tree.tag_configure("recovered", foreground=self.RED)
 
     def _render_symbols(self, result):
         self._clear_tree(self.symbols)
@@ -524,8 +559,15 @@ class CricLangApp:
                                                  status))
 
     def _render_tac(self, result):
-        text = "\n".join(str(instruction) for instruction in result.tac)
-        self._set_text(self.tac, text or "No TAC generated.")
+        if not result.tac:
+            self._set_text(self.tac, "No TAC generated (the program has errors).")
+            return
+        header = [f"{len(result.tac)} instructions  ·  {result.ball_updates} ball counter updates"]
+        if result.updates_per_over:
+            header.append("  ".join(f"{team} over {over}: {count}"
+                                    for team, over, count in result.updates_per_over))
+        body = [f"{i:>4}  {instruction}" for i, instruction in enumerate(result.tac, 1)]
+        self._set_text(self.tac, "\n".join(header + [""] + body))
 
     def _render_grammar(self):
         summary = grammar_summary()
@@ -559,17 +601,22 @@ class CricLangApp:
     def _render_scorecard(self, result):
         lines = []
         for index, inn in enumerate(result.innings, 1):
-            lines.append(
-                f"INNINGS {index}")
-            lines.append(
-                f"{inn['bat']}  vs  {inn['bowl']}")
-            lines.append(
-                f"{inn['runs']}/{inn['wickets']}  ·  {inn['overs']:.1f} overs  ·  extras {inn['extras']}")
+            lines.append(f"INNINGS {index}:  {inn['bat']} vs {inn['bowl']}")
+            lines.append(f"{inn['runs']}/{inn['wickets']}  in {inn['overs']:.1f} overs  ·  "
+                         f"extras {inn['extras']}  ·  run rate {inn.get('run_rate', 0)}")
             lines.append("")
+            lines.append(f"{'BATTER':<12} {'DISMISSAL':<22} {'R':>4} {'B':>4}")
             for batter, runs in inn["bat_runs"].items():
                 balls = inn["bat_balls"].get(batter, 0)
                 status = inn["dismissals"].get(batter, "not out")
-                lines.append(f"{batter:<12} {runs:>3} ({balls})  {status}")
+                lines.append(f"{batter:<12} {status:<22} {runs:>4} {balls:>4}")
+            if inn.get("bowlers"):
+                lines.append("")
+                lines.append(f"{'BOWLER':<12} {'O':>5} {'R':>4} {'W':>4} {'ECON':>6}")
+                for b in inn["bowlers"]:
+                    lines.append(f"{b['name']:<12} {b['overs']:>5} {b['runs']:>4} "
+                                 f"{b['wickets']:>4} {b['economy']:>6}")
+            lines.append("")
             lines.append("")
         self._set_text(self.scorecard, "\n".join(lines).rstrip() or "No innings to show.")
 
