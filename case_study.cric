@@ -1,0 +1,41 @@
+// CricLang case study: Pakistan innings, two overs
+match PAKvIND format t20;
+
+team PAK { Babar, Rizwan, Fakhar, Saim, Iftikhar,
+           Shadab, Imad, Shaheen, Naseem, Haris, Abrar }
+team IND { Rohit, Virat, Gill, Surya, Pant, Hardik,
+           Jadeja, Axar, Bumrah, Siraj, Arshdeep }
+
+innings PAK vs IND {
+  over 1 by Bumrah {
+    Babar 4;
+    Babar dot;
+    Babar 1;
+    Rizwan 1wd;
+    Rizwan 6;
+    Rizwan out caught by Jadeja;
+    Fakhar 2lb;
+  }
+  over 2 by Siraj {
+    Fakhar 0;
+    Fakhar out bowled;
+    Saim 1;
+    Babar 4nb;
+    Babar 4;
+    Babar 2;
+    Babar 1;
+  }
+}
+
+// ---------- analysis ----------
+let rr = runrate(PAK);
+print "Run rate:";
+print rr;
+
+if (wickets(PAK) < 3 && rr > 8.5) {
+    print "Strong start";
+} else if (score(PAK) >= 20/2) {
+    print "Steady";
+} else {
+    print "Under pressure";
+}
