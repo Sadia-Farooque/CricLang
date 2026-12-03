@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>CricLang Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#070b16; --bg2:#0c1324; --panel:#0f172a; --panel2:#131d35; --line:#1f2a44; --line2:#2a3858;
+  --ink:#e6ecf7; --muted:#8a97b3; --dim:#5d6a88;
+  --green:#22c55e; --green2:rgba(34,197,94,.14); --red:#f43f5e; --red2:rgba(244,63,94,.14);
+  --amber:#f5b301; --amber2:rgba(245,179,1,.14); --blue:#60a5fa; --violet:#a78bfa; --cyan:#22d3ee;
+  --mono:"JetBrains Mono","Cascadia Code","Consolas","Menlo",monospace;
+  --glow:0 0 0 1px rgba(34,197,94,.35),0 8px 30px rgba(34,197,94,.25);
+}
+[data-theme="light"]{
+  --bg:#eef2f7; --bg2:#e6ebf3; --panel:#ffffff; --panel2:#f5f7fb; --line:#dbe2ee; --line2:#c9d3e3;
+  --ink:#122033; --muted:#5b6b85; --dim:#8a97ad; --green2:rgba(34,197,94,.12); --red2:rgba(244,63,94,.1);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:"Inter","Segoe UI",system-ui,sans-serif;color:var(--ink);overflow:hidden;
+  background:radial-gradient(1200px 600px at 10% -10%,rgba(34,197,94,.10),transparent 60%),
+             radial-gradient(900px 500px at 110% 0%,rgba(96,165,250,.10),transparent 60%),var(--bg);
+  display:flex;flex-direction:column}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+button{font:inherit;color:inherit;cursor:pointer}
+
+/* ---------------- header ---------------- */
+header{display:flex;align-items:center;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.03),transparent)}
+.brand{display:flex;align-items:center;gap:14px}
+.ball-wrap{width:42px;height:42px;perspective:300px}
+.ball{width:42px;height:42px;border-radius:50%;position:relative;transform-style:preserve-3d;
+  background:radial-gradient(circle at 32% 28%,#ff8a8a 0,#e11d48 32%,#9f1239 70%,#4c0519 100%);
+  box-shadow:inset -6px -8px 14px rgba(0,0,0,.45),0 6px 18px rgba(225,29,72,.35);animation:spin 6s linear infinite}
+.ball::before,.ball::after{content:"";position:absolute;inset:3px 17px;border-left:2px dashed rgba(255,255,255,.85);
+  border-right:2px dashed rgba(255,255,255,.85);border-radius:50%}
+.ball::after{inset:3px 19px;border-color:rgba(255,255,255,.35)}
+@keyframes spin{from{transform:rotateY(0) rotateZ(-20deg)}to{transform:rotateY(360deg) rotateZ(-20deg)}}
+.brand h1{font-size:19px;margin:0;letter-spacing:.2px}
+.brand h1 b{background:linear-gradient(90deg,var(--green),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand .sub{font-size:12px;color:var(--muted);margin-top:2px}
+.actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{background:var(--panel2);border:1px solid var(--line);padding:8px 13px;border-radius:9px;font-size:13px;color:var(--ink)}
+.btn:hover{border-color:var(--line2);background:var(--panel)}
+.run{background:linear-gradient(135deg,#16a34a,#22c55e);border:0;color:#04140a;font-weight:700;padding:9px 20px;border-radius:10px;
+  box-shadow:var(--glow);display:flex;gap:8px;align-items:center}
+.run:hover{filter:brightness(1.08)}
+.run kbd{font:600 10px var(--mono);background:rgba(0,0,0,.18);padding:2px 5px;border-radius:5px}
+
+/* ---------------- pipeline ---------------- */
+.pipeline{display:flex;align-items:center;gap:0;padding:12px 20px 8px}
+.node{flex:1;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:var(--panel);
+  border:1px solid var(--line);transition:all .35s ease;min-width:0}
+.node .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:15px;background:var(--panel2);flex:none;transition:all .35s}
+.node .nm{font-size:12.5px;font-weight:650}
+.node .mt{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node.ok{border-color:rgba(34,197,94,.45);box-shadow:0 0 0 1px rgba(34,197,94,.15),0 6px 24px rgba(34,197,94,.10)}
+.node.ok .ic{background:var(--green2);color:var(--green)}
+.node.error{border-color:rgba(244,63,94,.55);box-shadow:0 6px 24px rgba(244,63,94,.12)}
+.node.error .ic{background:var(--red2);color:var(--red)}
+.node.skipped{opacity:.45}
+.link{width:26px;height:2px;background:var(--line);flex:none;position:relative;overflow:hidden}
+.link.ok{background:rgba(34,197,94,.5)}
+.link.ok::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#bbf7d0,transparent);animation:flow 1.6s linear infinite}
+@keyframes flow{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* ---------------- main layout ---------------- */
+main{flex:1;display:grid;grid-template-columns:220px minmax(380px,1fr) minmax(460px,1.15fr);gap:12px;padding:8px 20px 14px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.card-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:650}
+.card-h .file{color:var(--ink);text-transform:none;letter-spacing:0;font-family:var(--mono);font-size:12.5px;font-weight:500}
+
+/* sidebar */
+.side{overflow:auto;padding:6px 8px 12px}
+.grp{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:12px 8px 6px;font-weight:700}
+.ex{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;font-size:13px;color:var(--muted);cursor:pointer;border:1px solid transparent}
+.ex:hover{background:var(--panel2);color:var(--ink)}
+.ex.active{background:var(--panel2);color:var(--ink);border-color:var(--line2)}
+.ex .d{width:8px;height:8px;border-radius:50%;flex:none}
+.facts{margin:16px 8px 0;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);line-height:1.9}
+.facts b{color:var(--ink)}
+
+/* editor */
+.editor{flex:1;display:flex;min-height:0;font:13.5px/21px var(--mono);position:relative}
+.gutter{width:48px;padding:10px 8px 10px 0;text-align:right;color:var(--dim);background:rgba(0,0,0,.12);overflow:hidden;user-select:none;white-space:pre;flex:none}
+.gutter .e{color:var(--red);font-weight:700}
+.code{position:relative;flex:1;min-width:0}
+.code pre,.code textarea{position:absolute;inset:0;margin:0;padding:10px 14px;font:inherit;white-space:pre;overflow:auto;tab-size:4;border:0}
+.code pre{pointer-events:none;color:var(--ink)}
+.code textarea{background:transparent;color:transparent;caret-color:var(--green);resize:none;outline:none}
+.code textarea::selection{background:rgba(96,165,250,.3);color:transparent}
+.ln{display:block;min-height:21px}
+.ln.err{background:linear-gradient(90deg,rgba(244,63,94,.22),rgba(244,63,94,.04));box-shadow:inset 3px 0 0 var(--red)}
+.k{color:#c084fc}.s{color:#38bdf8}.st{color:#fbbf24}.n{color:#4ade80}.x{color:#fb7185}.c{color:var(--dim);font-style:italic}.p{color:#94a3b8}
+[data-theme="light"] .k{color:#7c3aed}[data-theme="light"] .s{color:#0369a1}[data-theme="light"] .st{color:#b45309}[data-theme="light"] .n{color:#15803d}
+.status{display:flex;gap:14px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.status .ok{color:var(--green);font-weight:650}.status .bad{color:var(--red);font-weight:650}
+
+/* tabs */
+.tabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+.tab{padding:8px 11px;font-size:12.5px;color:var(--muted);border-radius:9px 9px 0 0;cursor:pointer;white-space:nowrap;border:1px solid transparent;border-bottom:0;margin-bottom:-1px}
+.tab:hover{color:var(--ink)}
+.tab.active{color:var(--ink);background:var(--panel2);border-color:var(--line)}
+.tab .cnt{font-size:10.5px;margin-left:5px;padding:1px 6px;border-radius:9px;background:var(--line)}
+.tab .cnt.bad{background:var(--red);color:#fff}
+.views{flex:1;min-height:0;position:relative;background:var(--panel2)}
+.view{position:absolute;inset:0;overflow:auto;padding:14px;display:none}
+.view.active{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+.empty{color:var(--muted);text-align:center;padding:40px 10px;font-size:13px}
+h4{margin:2px 0 10px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* output */
+.console{background:#050913;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:13px/1.7 var(--mono);color:#d1fae5;margin-bottom:14px}
+.console .pr{color:var(--green);margin-right:8px}
+.console .rt{color:var(--red)}
+[data-theme="light"] .console{background:#0f172a}
+.score{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-items:end;margin-bottom:12px}
+.score .big{font-size:38px;font-weight:800;letter-spacing:-1px;background:linear-gradient(90deg,var(--ink),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:12px;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+.chip b{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel2);z-index:1}
+td{padding:7px 8px;border-bottom:1px solid var(--line)}
+td.num{text-align:right;font-family:var(--mono)}
+.inn{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+
+/* errors */
+.err-card{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:11px 12px;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:10px;background:var(--panel);margin-bottom:8px;cursor:pointer;transition:transform .15s}
+.err-card:hover{transform:translateX(3px);border-color:var(--line2)}
+.badge{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;align-self:start;text-transform:uppercase;letter-spacing:.05em}
+.b-Lexical{background:var(--amber2);color:var(--amber)}.b-Syntax{background:var(--red2);color:var(--red)}
+.b-Semantic{background:rgba(96,165,250,.15);color:var(--blue)}.b-Runtime,.b-Internal{background:rgba(167,139,250,.15);color:var(--violet)}
+.err-card .loc{font:12px var(--mono);color:var(--muted)}
+.err-card .msg{grid-column:2;font-size:13.5px}
+.err-card .rec{grid-column:2;font-size:12px;color:var(--muted)}
+.banner{padding:10px 12px;border-radius:10px;font-size:12.5px;margin-bottom:12px;border:1px solid}
+.banner.good{background:var(--green2);border-color:rgba(34,197,94,.35);color:var(--green)}
+.banner.warn{background:var(--amber2);border-color:rgba(245,179,1,.35);color:var(--amber)}
+
+/* tokens */
+.toks{display:flex;flex-wrap:wrap;gap:6px}
+.tk{font:12px var(--mono);padding:4px 8px;border-radius:7px;border:1px solid var(--line);background:var(--panel);cursor:default}
+.tk i{font-style:normal;font-size:9.5px;opacity:.7;margin-left:6px;text-transform:uppercase}
+.tk.kw{border-color:rgba(192,132,252,.45);color:#d8b4fe}.tk.id{color:var(--ink)}
+.tk.num{border-color:rgba(74,222,128,.4);color:#86efac}.tk.ex{border-color:rgba(251,113,133,.45);color:#fda4af}
+.tk.str{border-color:rgba(56,189,248,.4);color:#7dd3fc}.tk.op{color:#94a3b8}
+[data-theme="light"] .tk.kw{color:#7c3aed}[data-theme="light"] .tk.num{color:#15803d}[data-theme="light"] .tk.ex{color:#be123c}[data-theme="light"] .tk.str{color:#0369a1}
+
+/* tree */
+.tree ul{list-style:none;margin:0;padding-left:16px;border-left:1px dashed var(--line2)}
+.tree>ul{border:0;padding-left:0}
+.tree li{font:12.5px/1.75 var(--mono)}
+.tree summary{cursor:pointer;list-style:none}
+.tree summary::before{content:"▸";display:inline-block;width:14px;color:var(--dim);transition:transform .15s}
+.tree details[open]>summary::before{transform:rotate(90deg)}
+.tree .pn{font-size:10.5px;color:var(--dim);margin-left:6px;padding:0 5px;border:1px solid var(--line);border-radius:5px}
+.tree .t{color:var(--green);padding-left:14px}.tree .r{color:var(--red)}
+
+/* rules */
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rule{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:12.5px}
+.rule .ri{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-size:13px;flex:none;font-weight:700}
+.rule.pass .ri{background:var(--green2);color:var(--green)}.rule.fail .ri{background:var(--red2);color:var(--red)}.rule.na .ri{background:var(--line);color:var(--muted)}
+.rule.fail{border-color:rgba(244,63,94,.4)}
+.rule small{display:block;color:var(--muted);margin-top:2px}
+
+/* tac */
+.tac{font:12.5px/1.75 var(--mono);white-space:pre}
+.tac .no{color:var(--dim);display:inline-block;width:36px;text-align:right;margin-right:14px;user-select:none}
+.tac .lb{color:var(--amber);font-weight:700}.tac .tp{color:var(--cyan)}.tac .ct{color:var(--blue)}.tac .kw2{color:#c084fc}.tac .cm{color:var(--dim)}
+
+/* LL(1) */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat .v{font-size:22px;font-weight:800}.stat .l{font-size:11px;color:var(--muted)}
+.ll{border-collapse:separate;border-spacing:2px;font:10.5px var(--mono)}
+.ll th,.ll td{padding:3px 4px;text-align:center;border:0;min-width:24px}
+.ll th{position:sticky;top:0;background:var(--panel2);color:var(--muted);text-transform:none;letter-spacing:0;font-size:10.5px}
+.ll th.nt{position:sticky;left:0;text-align:right;z-index:2;color:var(--ink)}
+.ll td{background:rgba(127,140,170,.06);border-radius:4px;color:transparent}
+.ll td.f{background:rgba(34,197,94,.22);color:var(--green);font-weight:700}
+.ll td.f:hover{background:var(--green);color:#04140a}
+
+/* 3D over view */
+.stage{height:440px;perspective:1100px;cursor:grab;user-select:none;border-radius:12px;position:relative;overflow:hidden;
+  background:radial-gradient(500px 300px at 50% 70%,rgba(34,197,94,.14),transparent 70%),linear-gradient(180deg,#081022,#050913)}
+[data-theme="light"] .stage{background:radial-gradient(500px 300px at 50% 70%,rgba(34,197,94,.18),transparent 70%),linear-gradient(180deg,#dfe8f5,#cfd9ea)}
+.stage:active{cursor:grabbing}
+.world{position:absolute;left:50%;top:58%;transform-style:preserve-3d}
+.pitch{position:absolute;transform-style:preserve-3d;
+  background:linear-gradient(90deg,rgba(34,197,94,.05),rgba(34,197,94,.16),rgba(34,197,94,.05)),
+             repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 56px);
+  border:1px solid rgba(34,197,94,.35);border-radius:6px;box-shadow:0 0 60px rgba(34,197,94,.15)}
+.bar{position:absolute;transform-style:preserve-3d;width:30px;height:30px}
+.bar .f{position:absolute;left:0;top:0;width:30px}
+.bar .top{width:30px;height:30px}
+.bar:hover .f{filter:brightness(1.35)}
+.olab{position:absolute;font:600 12px var(--mono);color:var(--muted);white-space:nowrap;transform-style:preserve-3d}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 0;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.tip{position:fixed;pointer-events:none;background:#0b1222;border:1px solid var(--line2);color:#e6ecf7;font:12px var(--mono);
+  padding:6px 9px;border-radius:8px;z-index:50;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.hint3d{position:absolute;right:12px;top:10px;font-size:11.5px;color:var(--muted);background:rgba(0,0,0,.25);padding:4px 8px;border-radius:8px}
+.toolbar3d{display:flex;gap:8px;margin-bottom:10px;align-items:center}
+.toolbar3d .lbl{font-size:12px;color:var(--muted);margin-left:auto}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="ball-wrap"><div class="ball"></div></div>
+    <div>
+      <h1>CricLang <b>Studio</b></h1>
+      <div class="sub">A compiler for the language of cricket · Lexer → LL(1) Parser → Semantic Analysis → TAC → Execution</div>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="btn" id="themeBtn" title="Switch theme">◐ Theme</button>
+    <button class="btn" id="openBtn">Open</button>
+    <button class="btn" id="saveBtn">Save</button>
+    <button class="run" id="runBtn">▶ Compile &amp; Run <kbd>Ctrl ↵</kbd></button>
+    <input type="file" id="file" accept=".cric,.txt" hidden>
+  </div>
+</header>
+
+<div class="pipeline" id="pipeline"></div>
+
+<main>
+  <section class="card">
+    <div class="card-h">Programs</div>
+    <div class="side" id="side"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h">Source <span class="file" id="fname">untitled.cric</span></div>
+    <div class="editor">
+      <div class="gutter" id="gutter"></div>
+      <div class="code">
+        <pre id="hl" aria-hidden="true"></pre>
+        <textarea id="src" spellcheck="false" wrap="off"></textarea>
+      </div>
+    </div>
+    <div class="status" id="status">Ready</div>
+  </section>
+
+  <section class="card">
+    <div class="tabs" id="tabs"></div>
+    <div class="views">
+      <div class="view" id="v-output"></div>
+      <div class="view" id="v-3d"></div>
+      <div class="view" id="v-errors"></div>
+      <div class="view" id="v-tokens"></div>
+      <div class="view" id="v-tree"></div>
+      <div class="view" id="v-trace"></div>
+      <div class="view" id="v-symbols"></div>
+      <div class="view" id="v-rules"></div>
+      <div class="view" id="v-tac"></div>
+      <div class="view" id="v-ll1"></div>
+    </div>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TABS = [["output","Output"],["3d","3D Over View"],["errors","Errors"],["tokens","Tokens"],["tree","Parse Tree"],
+              ["trace","Parse Trace"],["symbols","Symbols"],["rules","Rules"],["tac","TAC"],["ll1","LL(1) Table"]];
+const STAGES = [["lexical","Lexer","Ⓛ"],["syntax","LL(1) Parser","⌥"],["semantic","Semantic","✓"],["tac","Three-Address Code","⇶"],["run","Execution","▶"]];
+const KEYWORDS = "match|format|t20|odi|team|innings|vs|over|by|dot|out|bowled|lbw|caught|runout|stumped|let|print|if|else|while";
+const STATS = "score|wickets|overs|runrate|runs|balls|extras";
+let current = "output", last = null, grammar = null, errLines = new Set(), currentFile = "untitled.cric";
+
+/* ---------------- tabs & pipeline ---------------- */
+function renderTabs(counts = {}) {
+  $("tabs").innerHTML = TABS.map(([id, l]) => {
+    const c = counts[id];
+    const b = c === undefined ? "" : `<span class="cnt ${id === "errors" && c ? "bad" : ""}">${c}</span>`;
+    return `<div class="tab ${id === current ? "active" : ""}" data-id="${id}">${l}${b}</div>`;
+  }).join("");
+  document.querySelectorAll(".tab").forEach(t => t.onclick = () => show(t.dataset.id));
+}
+function show(id) {
+  current = id;
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-" + id));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.id === id));
+}
+function renderPipeline(r) {
+  const st = (r && r.stages) || {};
+  const m = r ? {
+    lexical: `${Math.max(0, r.tokens.length - 1)} tokens`,
+    syntax: `${r.trace_total} parsing steps`,
+    semantic: st.semantic === "skipped" ? "skipped" : `${r.rules.filter(x => x.fails === 0).length}/12 rules pass`,
+    tac: st.tac === "ok" ? `${r.tac.length} instructions` : "skipped",
+    run: st.run === "ok" ? `${r.output.length} line(s) printed` : (st.run === "error" ? "runtime error" : "skipped"),
+  } : {};
+  $("pipeline").innerHTML = STAGES.map(([k, name, ic], i) =>
+    (i ? `<div class="link" id="ln-${k}"></div>` : "") +
+    `<div class="node" id="nd-${k}"><div class="ic">${ic}</div><div style="min-width:0"><div class="nm">${name}</div><div class="mt">${m[k] || "waiting"}</div></div></div>`).join("");
+  STAGES.forEach(([k], i) => setTimeout(() => {
+    const n = $("nd-" + k); if (n && st[k]) n.classList.add(st[k]);
+    const l = $("ln-" + k); if (l && st[k] === "ok") l.classList.add("ok");
+  }, 110 * i));
+}
+
+/* ---------------- editor ---------------- */
+const src = $("src");
+function highlightLine(line) {
+  let out = "", i = 0;
+  const re = new RegExp(`(\\/\\/.*$)|("[^"\\n]*"?)|\\b(\\d+(?:wd|nb|lb|b)\\b)|\\b(\\d+(?:\\.\\d+)?(?:\\/\\d+)?)\\b|\\b(${KEYWORDS})\\b|\\b(${STATS})\\b|([{}();,=<>!&|+\\-*/])`, "g");
+  let m;
+  while ((m = re.exec(line))) {
+    out += esc(line.slice(i, m.index));
+    const [t] = m;
+    const cls = m[1] ? "c" : m[2] ? "s" : m[3] ? "x" : m[4] ? "n" : m[5] ? "k" : m[6] ? "st" : "p";
+    out += `<span class="${cls}">${esc(t)}</span>`;
+    i = m.index + t.length;
+  }
+  return out + esc(line.slice(i));
+}
+function paint() {
+  const lines = src.value.split("\n");
+  $("hl").innerHTML = lines.map((l, i) => `<span class="ln${errLines.has(i + 1) ? " err" : ""}">${highlightLine(l) || " "}</span>`).join("");
+  $("gutter").innerHTML = lines.map((_, i) => errLines.has(i + 1) ? `<span class="e">● ${i + 1}</span>` : (i + 1)).join("\n");
+  syncScroll();
+}
+function syncScroll() { $("hl").scrollTop = src.scrollTop; $("hl").scrollLeft = src.scrollLeft; $("gutter").scrollTop = src.scrollTop; }
+src.addEventListener("input", () => { errLines.clear(); paint(); });
+src.addEventListener("scroll", syncScroll);
+src.addEventListener("keydown", e => {
+  if (e.key === "Tab") { e.preventDefault(); src.setRangeText("    ", src.selectionStart, src.selectionEnd, "end"); paint(); }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); compile(); }
+});
+function gotoLine(line, col) {
+  if (!line) return;
+  const lines = src.value.split("\n"); let pos = 0;
+  for (let i = 0; i < line - 1; i++) pos += lines[i].length + 1;
+  src.focus(); src.setSelectionRange(pos + Math.max(0, (col || 1) - 1), pos + (lines[line - 1] || "").length);
+  src.scrollTop = Math.max(0, (line - 6) * 21); syncScroll();
+}
+
+/* ---------------- compile ---------------- */
+async function compile() {
+  $("status").innerHTML = "Compiling…";
+  const t0 = performance.now();
+  const r = await (await fetch("/api/compile", {method: "POST", headers: {"Content-Type": "application/json"},
+                                               body: JSON.stringify({source: src.value})})).json();
+  r.tokens = r.tokens || []; r.trace = r.trace || []; r.rules = r.rules || []; r.tac = r.tac || [];
+  r.output = r.output || []; r.innings = r.innings || []; r.symbols = r.symbols || []; r.balls = r.balls || [];
+  last = r; render(r, performance.now() - t0);
+}
+function render(r, ms) {
+  errLines = new Set(r.errors.filter(e => e.line).map(e => e.line)); paint();
+  renderPipeline(r);
+  const n = r.errors.length;
+  $("status").innerHTML = n === 0
+    ? `<span class="ok">● Compiled and executed</span><span>${r.tokens.length - 1} tokens · ${r.tac.length} TAC instructions · ${r.ball_updates} ball updates · ${ms.toFixed(0)} ms</span>`
+    : `<span class="bad">● ${n} error${n > 1 ? "s" : ""}</span><span>Click an error to jump to its line</span>`;
+  renderTabs({errors: n, tokens: Math.max(0, r.tokens.length - 1), tac: r.tac.length});
+  renderOutput(r); render3D(r); renderErrors(r); renderTokens(r); renderTree(r); renderTrace(r);
+  renderSymbols(r); renderRules(r); renderTAC(r);
+  if (n) show("errors"); else if (current === "errors") show("output"); else show(current);
+}
+
+function renderOutput(r) {
+  let h = r.errors.length
+    ? `<div class="banner warn">The program has ${r.errors.length} error(s). Later phases are skipped so that no misleading scorecard is produced. See <b>Errors</b>.</div>`
+    : `<div class="banner good">All phases passed – the program was translated to three-address code and executed.</div>`;
+  h += `<h4>Program output</h4><div class="console">${r.output.length ? r.output.map(o => `<div><span class="pr">›</span><span class="${o.startsWith("Runtime error") ? "rt" : ""}">${esc(o)}</span></div>`).join("") : `<span style="opacity:.55">no print statements executed</span>`}</div>`;
+  r.innings.forEach((inn, i) => {
+    h += `<div class="inn"><h4>Innings ${i + 1} · ${esc(inn.bat)} vs ${esc(inn.bowl)}</h4>
+      <div class="score"><div class="big">${inn.runs}/${inn.wickets}</div>
+      <div class="chips"><span class="chip">Overs <b>${Number(inn.overs).toFixed(1)}</b></span><span class="chip">Extras <b>${inn.extras}</b></span>
+      <span class="chip">Run rate <b>${inn.run_rate ?? "–"}</b></span><span class="chip">Legal balls <b>${inn.balls ?? "–"}</b></span></div></div>
+      <table><tr><th>Batter</th><th>Dismissal</th><th class="num">R</th><th class="num">B</th><th class="num">SR</th></tr>
+      ${Object.keys(inn.bat_runs).map(p => { const R = inn.bat_runs[p], B = inn.bat_balls[p] || 0;
+        return `<tr><td>${esc(p)}</td><td style="color:var(--muted)">${esc(inn.dismissals[p] || "not out")}</td><td class="num"><b>${R}</b></td><td class="num">${B}</td><td class="num">${B ? (R * 100 / B).toFixed(1) : "–"}</td></tr>`; }).join("")}</table>
+      ${(inn.bowlers || []).length ? `<table style="margin-top:12px"><tr><th>Bowler</th><th class="num">O</th><th class="num">R</th><th class="num">W</th><th class="num">Econ</th></tr>
+      ${inn.bowlers.map(b => `<tr><td>${esc(b.name)}</td><td class="num">${b.overs}</td><td class="num">${b.runs}</td><td class="num"><b>${b.wickets}</b></td><td class="num">${b.economy}</td></tr>`).join("")}</table>` : ""}</div>`;
+  });
+  $("v-output").innerHTML = h;
+}
+
+/* ---------------- 3D over view ---------------- */
+const KIND = {
+  dot: ["#64748b", "Dot ball"], runs: ["#22c55e", "Runs"], boundary: ["#f5b301", "Boundary (4 / 6)"],
+  wd: ["#a78bfa", "Wide"], nb: ["#c084fc", "No-ball"], lb: ["#22d3ee", "Leg-bye"], b: ["#38bdf8", "Bye"], out: ["#f43f5e", "Wicket"],
+};
+let rot = {x: 58, z: -28}, auto = true, spinTimer = null;
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return `rgb(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)})`;
+}
+function render3D(r) {
+  const v = $("v-3d");
+  if (!r.balls.length) { v.innerHTML = `<div class="empty">The 3D over view appears when a program with an innings compiles without errors.</div>`; return; }
+  const inn = r.balls[0];
+  const COL = 46, ROW = 70;
+  const maxBalls = Math.max(...inn.overs.map(o => o.balls.length));
+  const W = maxBalls * COL + 40, H = inn.overs.length * ROW + 30;
+  let bars = "";
+  inn.overs.forEach((ov, oi) => {
+    const y = oi * ROW + 22;
+    bars += `<div class="olab" style="transform:translate3d(${-W / 2 - 4}px,${y - H / 2}px,0) translateX(-100%)">Over ${ov.number} · ${esc(ov.bowler)}</div>`;
+    ov.balls.forEach((b, bi) => {
+      const [col] = KIND[b.kind] || KIND.runs;
+      const hgt = b.kind === "out" ? 120 : b.kind === "dot" ? 6 : 14 + b.runs * 16;
+      const x = bi * COL + 22 - W / 2, yy = y - H / 2;
+      const front = shade(col, .78), side = shade(col, .6);
+      bars += `<div class="bar" data-tip="${esc(b.text)}  ·  line ${b.line}" style="transform:translate3d(${x}px,${yy}px,0)">
+        <div class="f" style="top:0;width:30px;height:${hgt}px;background:${shade(col, .5)};transform-origin:top;transform:rotateX(90deg)"></div>
+        <div class="f" style="top:30px;width:30px;height:${hgt}px;background:${front};transform-origin:top;transform:rotateX(90deg)"></div>
+        <div class="f" style="left:0;top:0;width:${hgt}px;height:30px;background:${side};transform-origin:left;transform:rotateY(-90deg)"></div>
+        <div class="f" style="left:30px;top:0;width:${hgt}px;height:30px;background:${shade(col, .68)};transform-origin:left;transform:rotateY(-90deg)"></div>
+        <div class="f top" style="background:${col};transform:translateZ(${hgt}px);box-shadow:0 0 18px ${col}55"></div>
+      </div>`;
+    });
+  });
+  const totals = inn.overs.map(o => `${esc(o.bowler)}: ${o.balls.reduce((s, b) => s + b.runs, 0)} runs`).join(" · ");
+  v.innerHTML = `<div class="toolbar3d"><button class="btn" id="spinBtn">${auto ? "❚❚ Pause rotation" : "▶ Rotate"}</button>
+      <button class="btn" id="resetBtn">⟲ Reset view</button><span class="lbl">${esc(inn.bat)} batting · ${totals}</span></div>
+    <div class="stage" id="stage"><div class="hint3d">Drag to rotate · hover a bar</div>
+      <div class="world" id="world"><div class="pitch" style="width:${W}px;height:${H}px;transform:translate3d(${-W / 2}px,${-H / 2}px,0)"></div>${bars}</div></div>
+    <div class="legend">${Object.values(KIND).map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join("")}<span>· bar height = runs</span></div>`;
+  applyRot();
+  const stage = $("stage"); let drag = null;
+  stage.onmousedown = e => { drag = {x: e.clientX, y: e.clientY, rx: rot.x, rz: rot.z}; auto = false; updSpin(); };
+  window.onmousemove = e => {
+    if (drag) { rot.z = drag.rz + (e.clientX - drag.x) * .4; rot.x = Math.min(80, Math.max(20, drag.rx - (e.clientY - drag.y) * .3)); applyRot(); }
+    const t = e.target.closest && e.target.closest(".bar"), tip = $("tip");
+    if (t) { tip.style.display = "block"; tip.textContent = t.dataset.tip; tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 12 + "px"; }
+    else tip.style.display = "none";
+  };
+  window.onmouseup = () => drag = null;
+  $("spinBtn").onclick = () => { auto = !auto; updSpin(); };
+  $("resetBtn").onclick = () => { rot = {x: 58, z: -28}; applyRot(); };
+  updSpin();
+}
+function applyRot() { const w = $("world"); if (w) w.style.transform = `rotateX(${rot.x}deg) rotateZ(${rot.z}deg)`; }
+function updSpin() {
+  clearInterval(spinTimer);
+  const b = $("spinBtn"); if (b) b.textContent = auto ? "❚❚ Pause rotation" : "▶ Rotate";
+  if (auto) spinTimer = setInterval(() => { rot.z += .25; applyRot(); }, 30);
+}
+
+/* ---------------- other views ---------------- */
+function renderErrors(r) {
+  if (!r.errors.length) { $("v-errors").innerHTML = `<div class="banner good">No lexical, syntax, semantic or runtime errors.</div>`; return; }
+  $("v-errors").innerHTML = r.errors.map((e, i) => `<div class="err-card" data-i="${i}">
+      <span class="badge b-${e.phase}">${e.phase}</span><span class="loc">line ${e.line}, col ${e.col}</span>
+      <div class="msg">${esc(e.message)}</div>${e.recovery ? `<div class="rec">↳ ${esc(e.recovery)}</div>` : ""}</div>`).join("");
+  document.querySelectorAll(".err-card").forEach(c => c.onclick = () => { const e = r.errors[c.dataset.i]; gotoLine(e.line, e.col); });
+}
+function tokClass(t) {
+  if (t === "id") return "id";
+  if (["INT", "DECIMAL", "SCORE"].includes(t)) return "num";
+  if (t === "EXTRA") return "ex";
+  if (t === "STRING") return "str";
+  if (/^[a-z0-9]+$/.test(t)) return "kw";
+  return "op";
+}
+function renderTokens(r) {
+  if (!r.tokens.length) { $("v-tokens").innerHTML = `<div class="empty">Compile to see tokens.</div>`; return; }
+  $("v-tokens").innerHTML = `<h4>${r.tokens.length - 1} tokens · hover for position</h4><div class="toks">` +
+    r.tokens.map(t => `<span class="tk ${tokClass(t.type)}" title="${esc(t.type)} at ${t.line}:${t.col}">${esc(t.lexeme)}<i>${esc(t.type)}</i></span>`).join("") + `</div>`;
+}
+function treeHTML(n, d) {
+  const term = !n.children.length && n.prod === null;
+  const cls = n.label.includes("[") ? "r" : "";
+  const pn = n.prod ? `<span class="pn">${n.prod}</span>` : "";
+  if (!n.children.length) return `<li class="${term ? "t" : ""} ${cls}">${esc(n.label)}${pn}</li>`;
+  return `<li><details ${d < 5 ? "open" : ""}><summary class="${cls}">${esc(n.label)}${pn}</summary><ul>${n.children.map(c => treeHTML(c, d + 1)).join("")}</ul></details></li>`;
+}
+function renderTree(r) {
+  $("v-tree").innerHTML = r.tree ? `<h4>Parse tree · numbers are production numbers · red = recovered</h4><div class="tree"><ul>${treeHTML(r.tree, 0)}</ul></div>` : `<div class="empty">No parse tree.</div>`;
+}
+function renderTrace(r) {
+  if (!r.trace.length) { $("v-trace").innerHTML = `<div class="empty">No trace.</div>`; return; }
+  $("v-trace").innerHTML = `<h4>Table-driven LL(1) parsing · ${r.trace_total} steps${r.trace_total > r.trace.length ? " (first " + r.trace.length + " shown)" : ""}</h4>
+    <table><tr><th>#</th><th>Stack (top first)</th><th>Lookahead</th><th>Action</th></tr>` +
+    r.trace.map((s, i) => `<tr ${s.action.startsWith("error") ? 'style="background:var(--red2)"' : ""}><td class="num">${i + 1}</td><td style="font-family:var(--mono)">${esc(s.stack)}</td><td style="font-family:var(--mono)">${esc(s.input)}</td><td style="font-family:var(--mono);color:var(--muted)">${esc(s.action)}</td></tr>`).join("") + `</table>`;
+}
+function renderSymbols(r) {
+  $("v-symbols").innerHTML = r.symbols.length ? `<table><tr><th>Name</th><th>Kind</th><th>Type</th><th>Details</th></tr>` +
+    r.symbols.map(s => `<tr><td style="font-family:var(--mono)"><b>${esc(s.name)}</b></td><td>${esc(s.kind)}</td><td style="font-family:var(--mono)">${esc(s.type)}</td><td style="color:var(--muted)">${esc(s.info)}</td></tr>`).join("") + `</table>`
+    : `<div class="empty">The symbol table is built during semantic analysis (skipped when there are syntax errors).</div>`;
+}
+const RULES = ["Each team has exactly 11 distinct players", "Batter in batting team; bowler and catcher in fielding team",
+  "Runs off a ball are 0–6 (extras within limits)", "Six legal balls per over (final over may be shorter)", "Overs are consecutive and within the format limit",
+  "No bowler bowls consecutive overs", "Bowler quota (T20: 4, ODI: 10)", "At most 10 wickets in an innings", "A dismissed batter cannot bat again",
+  "Over values and score literals are valid", "Types are compatible", "Names are declared before use"];
+function renderRules(r) {
+  const list = r.rules.length ? r.rules : RULES.map((t, i) => ({rule: i + 1, text: t, fails: null}));
+  $("v-rules").innerHTML = `<h4>The laws of cricket as semantic rules</h4><div class="rules">` + list.map(x => {
+    const s = x.fails === null || x.fails === undefined ? "na" : x.fails ? "fail" : "pass";
+    return `<div class="rule ${s}"><div class="ri">${s === "pass" ? "✓" : s === "fail" ? "✕" : "–"}</div><div><b>Rule ${x.rule}</b> · ${esc(x.text)}<small>${s === "pass" ? "passed" : s === "fail" ? x.fails + " violation(s)" : "not checked"}</small></div></div>`;
+  }).join("") + `</div>`;
+}
+function renderTAC(r) {
+  if (!r.tac.length) { $("v-tac").innerHTML = `<div class="empty">Three-address code is generated only for programs without errors.</div>`; return; }
+  const color = line => {
+    let [code, comment] = line.split("//");
+    let h = esc(code)
+      .replace(/^(L\d+:)/, '<span class="lb">$1</span>')
+      .replace(/\b(goto|if|print)\b/g, '<span class="kw2">$1</span>')
+      .replace(/\b(L\d+)\b(?!:)/g, '<span class="lb">$1</span>')
+      .replace(/\b(t\d+)\b/g, '<span class="tp">$1</span>')
+      .replace(/\b([A-Za-z_]\w*\.(?:runs|balls|legal|extras|wkts|conceded))\b/g, '<span class="ct">$1</span>');
+    return h + (comment !== undefined ? `<span class="cm">//${esc(comment)}</span>` : "");
+  };
+  const per = (r.updates_per_over || []).map(([t, o, c]) => `<span class="chip">${esc(t)} over ${o} <b>${c}</b> updates</span>`).join("");
+  $("v-tac").innerHTML = `<div class="chips" style="margin-bottom:12px"><span class="chip">Instructions <b>${r.tac.length}</b></span><span class="chip">Ball counter updates <b>${r.ball_updates}</b></span>${per}</div>
+    <div class="tac">${r.tac.map((l, i) => `<span class="no">${i + 1}</span>${color(l)}`).join("\n")}</div>`;
+}
+function renderLL1() {
+  const g = grammar;
+  $("v-ll1").innerHTML = `<div class="stats">
+      <div class="stat"><div class="v">${g.productions.length}</div><div class="l">productions</div></div>
+      <div class="stat"><div class="v">${g.rows} × ${g.cols}</div><div class="l">nonterminals × terminals</div></div>
+      <div class="stat"><div class="v">${g.filled}</div><div class="l">filled cells</div></div>
+      <div class="stat"><div class="v" style="color:${g.conflicts.length ? "var(--red)" : "var(--green)"}">${g.conflicts.length}</div><div class="l">conflicts → ${g.conflicts.length ? "not LL(1)" : "grammar is LL(1)"}</div></div></div>
+    <h4>Predictive parsing table – computed from FIRST and FOLLOW at start-up (hover a cell)</h4>
+    <div style="overflow:auto;max-height:430px"><table class="ll"><tr><th class="nt"></th>${g.terminals.map(t => `<th>${esc(t)}</th>`).join("")}</tr>` +
+    g.nonterminals.map(A => `<tr><th class="nt">${esc(A)}</th>${g.terminals.map(t => { const n = g.table[A + "|" + t];
+      return n ? `<td class="f" title="TABLE[${esc(A)}, ${esc(t)}] = ${esc(g.productions[n - 1])}">${n}</td>` : "<td>·</td>"; }).join("")}</tr>`).join("") +
+    `</table></div><h4 style="margin-top:16px">Productions</h4><div style="columns:2;font:12px/1.8 var(--mono)">${g.productions.map(esc).join("<br>")}</div>`;
+}
+
+/* ---------------- sidebar & toolbar ---------------- */
+function group(name) {
+  if (/invalid|error|rules|quota|runtime/i.test(name)) return ["Invalid inputs", "var(--red)"];
+  if (/boundary/i.test(name)) return ["Boundary cases", "var(--amber)"];
+  return ["Normal inputs", "var(--green)"];
+}
+async function loadExamples() {
+  const ex = await (await fetch("/api/examples")).json();
+  const groups = {};
+  ex.forEach(e => { const [g, c] = group(e.name); (groups[g] = groups[g] || {c, items: []}).items.push(e); });
+  $("side").innerHTML = ["Normal inputs", "Boundary cases", "Invalid inputs"].filter(g => groups[g]).map(g =>
+    `<div class="grp">${g}</div>` + groups[g].items.map(e => `<div class="ex" data-n="${esc(e.name)}"><span class="d" style="background:${groups[g].c}"></span>${esc(e.name.replace(".cric", "").replace(/_/g, " "))}</div>`).join("")).join("") +
+    `<div class="facts"><b>75</b> productions<br><b>34 × 50</b> LL(1) table<br><b>12</b> cricket rules<br><b>T20</b> and <b>ODI</b></div>`;
+  document.querySelectorAll(".ex").forEach(el => el.onclick = () => {
+    const e = ex.find(x => x.name === el.dataset.n);
+    document.querySelectorAll(".ex").forEach(x => x.classList.toggle("active", x === el));
+    src.value = e.source; currentFile = e.name; $("fname").textContent = e.name; errLines.clear(); paint(); compile();
+  });
+  const first = document.querySelector('.ex[data-n="valid_match.cric"]') || document.querySelector(".ex");
+  if (first) first.click();
+}
+$("runBtn").onclick = compile;
+$("themeBtn").onclick = () => { const h = document.documentElement; h.dataset.theme = h.dataset.theme === "dark" ? "light" : "dark"; };
+$("openBtn").onclick = () => $("file").click();
+$("file").onchange = e => { const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { src.value = t; currentFile = f.name; $("fname").textContent = f.name; paint(); compile(); }); };
+$("saveBtn").onclick = () => { const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([src.value], {type: "text/plain"})); a.download = currentFile; a.click(); };
+
+(async () => {
+  renderTabs(); renderPipeline(null); show("output"); paint();
+  grammar = await (await fetch("/api/grammar")).json(); renderLL1();
+  await loadExamples();
+})();
+</script>
+</body>
+</html>
